@@ -16,6 +16,8 @@
     "tests/integration"
   ],
   "allowed_new_core_files": [
-    "app/core/protocols.py"
-  ]
+    "app/core/protocols.py",
+    "alembic/versions/004_add_link_tags.py"
+  ],
+  "_architect_note": "Разрешение архитектора (2026-10-29): для фичи фильтрации ссылок по тегам (LINK-43) допускается новый файл миграции alembic/versions/004_add_link_tags.py в отдельной волне 1."
 }

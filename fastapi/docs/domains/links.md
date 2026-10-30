@@ -16,8 +16,8 @@
   - `LinkService` (методы `create_link`, `resolve_link`, `get_stats`, `disable_link`,
     `enable_link`, `bulk_create_links`).
 - **HTTP Контроллер (`app/api/links.py`, префикс `/api/v1/links`):**
-  - `POST /api/v1/links` (создание ссылки; тело принимает `original_url`, `target_url` или `url`).
-  - `GET /api/v1/links` (список ссылок).
+  - `POST /api/v1/links` (создание ссылки; тело принимает `original_url`, `target_url` или `url`; опциональные `tags`, LINK-43).
+  - `GET /api/v1/links` (список ссылок; опциональный фильтр `?tag=` — только ссылки, содержащие тег в `tags`).
   - `GET /api/v1/links/{short_code}` (редирект 307 Temporary Redirect).
   - `GET /api/v1/links/{short_code}/stats` (статистика).
   - `POST /api/v1/links/{short_code}/disable` и `/enable` (управление активностью).
@@ -35,6 +35,10 @@
 1. Валидация URL происходит строго на уровне Pydantic-схемы (SSRF-защита из `app/schemas/validators.py`).
 2. Статистика кликов — в `app/services/analytics.py`; списание за клик — `POST /billing/charges/click` (`docs/domains/billing.md`).
 3. Управление транзакциями ссылок — только в `app/services/link.py`; контроллеры не содержат бизнес-логики.
+4. Теги (LINK-43): `Link.tags` — JSON-массив строк в таблице `links` (миграция `alembic/versions/004_add_link_tags.py`);
+   схема валидирует `^[a-z0-9_-]{2,32}$` и не более 10 тегов; фильтр `GET /api/v1/links?tag=` —
+   `LinkRepository.list_tagged` (переносимый предикат `cast(tags AS VARCHAR) LIKE '%"tag"%'`);
+   `LinkCreate.tags`/`LinkResponse.tags` — `[]` по умолчанию, старые контракты не изменены.
 
 ## Location (расположение в коде)
 - `app/schemas/link.py` — DTO (`LinkCreate`, `LinkResponse`, `LinkStats`, bulk-контракты; фасад `app/schemas/links.py`).

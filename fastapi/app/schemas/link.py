@@ -1,6 +1,12 @@
+import re
 from datetime import datetime
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+
+# Единый источник контракта тега (LINK-43): транспортный слой использует
+# этот паттерн в Query(pattern=...), схема — в валидаторе. RW-005.
+TAG_PATTERN = r"^[a-z0-9_-]{2,32}$"
+MAX_TAGS = 10
 
 
 class LinkBase(BaseModel):
@@ -31,6 +37,19 @@ class LinkBase(BaseModel):
         le=31536000,
         description="Время жизни ссылки в секундах (до 1 года)",
     )
+    tags: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_TAGS,
+        description=f"Теги ссылки: 0-{MAX_TAGS} элементов, каждый по паттерну "
+        f"{TAG_PATTERN} (LINK-43)",
+    )
+
+    @field_validator("tags")
+    def validate_tags(cls, v: list[str]) -> list[str]:
+        for tag in v:
+            if not re.fullmatch(TAG_PATTERN, tag):
+                raise ValueError(f"Недопустимый тег: '{tag}' ({TAG_PATTERN})")
+        return v
 
 
 class LinkCreate(LinkBase):
@@ -56,6 +75,7 @@ class LinkResponse(BaseModel):
     status: str
     created_at: datetime
     expires_at: datetime | None
+    tags: list[str] = Field(default_factory=list, description="Теги ссылки (LINK-43)")
 
 
 class LinkCreated(BaseModel):

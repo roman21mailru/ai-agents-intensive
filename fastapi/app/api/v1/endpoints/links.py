@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
 
 from app.api.billing import (
@@ -10,6 +10,7 @@ from app.api.billing import (
 )
 from app.api.deps import ServiceDep, to_response
 from app.schemas.link import (
+    TAG_PATTERN,
     LinkBulkCreateRequest,
     LinkBulkCreateResponse,
     LinkCreate,
@@ -53,9 +54,15 @@ async def create_link(
 
 
 @router.get("", response_model=list[LinkResponse], summary="Список ссылок")
-async def list_links(service: ServiceDep) -> list[LinkResponse]:
-    """Последние ссылки: новые первыми."""
-    return [to_response(item) for item in await service.list_links()]
+async def list_links(
+    service: ServiceDep,
+    tag: Annotated[
+        str | None,
+        Query(pattern=TAG_PATTERN, description="Фильтр по тегу (LINK-43)"),
+    ] = None,
+) -> list[LinkResponse]:
+    """Последние ссылки: новые первыми; при `tag` — только содержащие тег."""
+    return [to_response(item) for item in await service.list_links(tag=tag)]
 
 
 @router.post(

@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 import secrets
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -8,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import logger
 from app.models.link import Link
 from app.repositories.link import LinkRepository
+from app.schemas.export import ExportProLinkItem, ExportProResponse, ExportStatus
 from app.schemas.link import (
     LinkBulkCreateItem,
     LinkBulkCreateResponse,
@@ -45,6 +48,17 @@ class ShortCodeConflictError(LinkServiceError):
     """Исключение: короткий код уже занят."""
 
     pass
+
+
+CSV_EXPORT_HEADER = (
+    "id",
+    "short_code",
+    "target_url",
+    "clicks",
+    "disabled",
+    "created_at",
+    "expires_at",
+)
 
 
 class LinkService:
@@ -96,6 +110,7 @@ class LinkService:
             expires_at=expires_at,
             disabled=False,
             clicks=0,
+            tags=data.tags,
         )
         saved = await self._repo.create(link)
         logger.info("link_created", short_code=saved.short_code, id=saved.id)
@@ -129,9 +144,49 @@ class LinkService:
             raise LinkNotFoundError(f"Ссылка с кодом '{short_code}' не найдена")
         return link
 
-    async def list_links(self, limit: int = 100) -> Sequence[Link]:
-        """Список ссылок: новые первыми."""
-        return await self._repo.list_all(limit=limit)
+    async def list_links(self, limit: int = 100, tag: str | None = None) -> Sequence[Link]:
+        """Список ссылок: новые первыми; при `tag` — только содержащие тег."""
+        if tag is None:
+            return await self._repo.list_all(limit=limit)
+        return await self._repo.list_tagged(tag, limit=limit)
+
+    async def export_links_csv(self, limit: int = 10_000) -> str:
+        """Экспорт всех ссылок сервиса в CSV (это и есть файл отдачи эндпоинта)."""
+        links = await self._repo.list_all(limit=limit)
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(CSV_EXPORT_HEADER)
+        for link in links:
+            writer.writerow(
+                (
+                    link.id,
+                    link.short_code,
+                    link.target_url,
+                    link.clicks,
+                    "true" if link.disabled else "false",
+                    link.created_at.isoformat(),
+                    link.expires_at.isoformat() if link.expires_at else "",
+                )
+            )
+        logger.info("links_exported", count=len(links))
+        return buffer.getvalue()
+
+    async def export_links_pro(
+        self,
+        *,
+        status_filter: ExportStatus | None = None,
+        search: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> ExportProResponse:
+        """Про-экспорт ссылок: фильтр по статусу, поиск, пагинация и общий total."""
+        links = await self._repo.list_pro(
+            status_filter=status_filter, search=search, limit=limit, offset=offset
+        )
+        total = await self._repo.count_pro(status_filter=status_filter, search=search)
+        items = [ExportProLinkItem.model_validate(link) for link in links]
+        logger.info("links_exported_pro", total=total, returned=len(items))
+        return ExportProResponse(total=total, limit=limit, offset=offset, items=items)
 
     async def disable_link(self, short_code: str) -> Link:
         """Деактивация короткой ссылки."""
